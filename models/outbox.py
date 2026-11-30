@@ -166,9 +166,9 @@ class Outbox(Base, ):
             session_name = self.session_id
 
         # 3. Bentuk target URL dan Payload REST API (WAHA Style)
-        whatsapp_config = getattr(settings, 'WHATSAPP', {})
-        host = whatsapp_config.get('HOST', '127.0.0.1') if isinstance(whatsapp_config, dict) else getattr(settings, 'WHATSAPP_HOST', '127.0.0.1')
-        port = whatsapp_config.get('PORT', 3002) if isinstance(whatsapp_config, dict) else getattr(settings, 'WHATSAPP_PORT', 3002)
+        whatsapp_config = getattr(djangosettings, 'WHATSAPP', {})
+        host = getattr(settings, 'HOST', None) or (whatsapp_config.get('HOST') if isinstance(whatsapp_config, dict) else None) or getattr(djangosettings, 'WHATSAPP_HOST', '127.0.0.1')
+        port = getattr(settings, 'PORT', None) or (whatsapp_config.get('PORT') if isinstance(whatsapp_config, dict) else None) or getattr(djangosettings, 'WHATSAPP_PORT', 3002)
         base_url = f"http://{host}:{port}"
 
         target_chat = self.outbox_for
