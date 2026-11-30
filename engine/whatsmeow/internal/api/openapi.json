@@ -1,0 +1,422 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "WhatsApp Microservice API (Whatsmeow)",
+    "version": "2.0.0",
+    "description": "Dokumentasi API WhatsApp Microservice khusus engine Whatsmeow (Go).",
+    "x-engine": "whatsmeow"
+  },
+  "tags": [
+    {
+      "name": "Sessions",
+      "description": "Endpoint manajemen sesi, status, dan QR Code WhatsApp"
+    },
+    {
+      "name": "Chatting & Media",
+      "description": "Endpoint pengiriman pesan teks, gambar, dokumen, dan unduh media"
+    },
+    {
+      "name": "Reply",
+      "description": "Endpoint balas pesan (quote reply)"
+    },
+    {
+      "name": "Presence",
+      "description": "Endpoint status kehadiran dan tanda baca (typing, seen)"
+    }
+  ],
+  "paths": {
+    "/api/sessions": {
+      "get": {
+        "tags": ["Sessions"],
+        "summary": "Daftar semua sesi WhatsApp",
+        "responses": {
+          "200": { "description": "Daftar sesi berhasil diambil" }
+        }
+      },
+      "post": {
+        "tags": ["Sessions"],
+        "summary": "Mulai / buat sesi WhatsApp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sesi berhasil dimulai" }
+        }
+      }
+    },
+    "/api/sessions/start": {
+      "post": {
+        "tags": ["Sessions"],
+        "summary": "Mulai sesi WhatsApp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sesi berhasil dimulai" }
+        }
+      }
+    },
+    "/api/sessions/stop": {
+      "post": {
+        "tags": ["Sessions"],
+        "summary": "Hentikan sesi WhatsApp sementara",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sesi berhasil dihentikan" }
+        }
+      }
+    },
+    "/api/sessions/logout": {
+      "post": {
+        "tags": ["Sessions"],
+        "summary": "Logout dan hapus sesi WhatsApp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Sesi berhasil logout" }
+        }
+      }
+    },
+    "/api/{session}/auth/qr": {
+      "get": {
+        "tags": ["Sessions"],
+        "summary": "Ambil QR Code untuk autentikasi sesi",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "QR Code berhasil diambil" }
+        }
+      }
+    },
+    "/api/sendText": {
+      "post": {
+        "tags": ["Chatting & Media"],
+        "summary": "Kirim pesan teks",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["chatId", "text"],
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" },
+                  "chatId": { "type": "string", "example": "628xxxxxxxxx" },
+                  "text": { "type": "string", "example": "Halo dari Whatsmeow!" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Pesan teks berhasil terkirim" }
+        }
+      }
+    },
+    "/api/sendImage": {
+      "post": {
+        "tags": ["Chatting & Media"],
+        "summary": "Kirim gambar",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["chatId", "file"],
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" },
+                  "chatId": { "type": "string", "example": "628xxxxxxxxx" },
+                  "caption": { "type": "string", "example": "Lampiran gambar" },
+                  "file": {
+                    "type": "object",
+                    "properties": {
+                      "url": { "type": "string" },
+                      "data": { "type": "string" },
+                      "mimetype": { "type": "string", "example": "image/jpeg" },
+                      "filename": { "type": "string", "example": "image.jpg" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Gambar berhasil terkirim" }
+        }
+      }
+    },
+    "/api/sendFile": {
+      "post": {
+        "tags": ["Chatting & Media"],
+        "summary": "Kirim file / dokumen",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["chatId", "file"],
+                "properties": {
+                  "session": { "type": "string", "example": "628xxxxxxxxx" },
+                  "chatId": { "type": "string", "example": "628xxxxxxxxx" },
+                  "caption": { "type": "string", "example": "Lampiran dokumen" },
+                  "file": {
+                    "type": "object",
+                    "properties": {
+                      "url": { "type": "string" },
+                      "data": { "type": "string" },
+                      "mimetype": { "type": "string", "example": "application/pdf" },
+                      "filename": { "type": "string", "example": "dokumen.pdf" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "File berhasil terkirim" }
+        }
+      }
+    },
+    "/api/downloadMedia": {
+      "post": {
+        "tags": ["Chatting & Media"],
+        "summary": "Unduh media dari pesan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Media berhasil diunduh" }
+        }
+      }
+    },
+    "/api/media/download": {
+      "post": {
+        "tags": ["Chatting & Media"],
+        "summary": "Unduh media dari pesan (alias)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Media berhasil diunduh" }
+        }
+      }
+    },
+    "/api/reply": {
+      "post": {
+        "tags": ["Reply"],
+        "summary": "Balas pesan (quote reply)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string" },
+                  "chatId": { "type": "string" },
+                  "text": { "type": "string" },
+                  "reply_to": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Balasan berhasil terkirim" }
+        }
+      }
+    },
+    "/api/sendReply": {
+      "post": {
+        "tags": ["Reply"],
+        "summary": "Balas pesan (alias)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Balasan berhasil terkirim" }
+        }
+      }
+    },
+    "/api/message/reply": {
+      "post": {
+        "tags": ["Reply"],
+        "summary": "Balas pesan (alias)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Balasan berhasil terkirim" }
+        }
+      }
+    },
+    "/api/{session}/message/reply": {
+      "post": {
+        "tags": ["Reply"],
+        "summary": "Balas pesan dengan session di path",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Balasan berhasil terkirim" }
+        }
+      }
+    },
+    "/api/sendSeen": {
+      "post": {
+        "tags": ["Presence"],
+        "summary": "Tandai pesan sudah dibaca (seen)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string" },
+                  "chatId": { "type": "string" },
+                  "messageId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Status seen berhasil dikirim" }
+        }
+      }
+    },
+    "/api/startTyping": {
+      "post": {
+        "tags": ["Presence"],
+        "summary": "Mulai indikator sedang mengetik",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string" },
+                  "chatId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Typing dimulai" }
+        }
+      }
+    },
+    "/api/stopTyping": {
+      "post": {
+        "tags": ["Presence"],
+        "summary": "Hentikan indikator sedang mengetik",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session": { "type": "string" },
+                  "chatId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Typing dihentikan" }
+        }
+      }
+    }
+  }
+}

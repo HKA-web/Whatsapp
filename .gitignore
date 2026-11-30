@@ -8,4 +8,7 @@ engine/baileys/node_modules
 engine/*/sessions
 engine/whatsmeow/whatsmeow.exe
 
-
+.env
+.env.*
+!.env.docker.example
+*.log

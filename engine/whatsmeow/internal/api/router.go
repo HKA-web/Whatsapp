@@ -1,12 +1,11 @@
 package api
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -129,21 +128,14 @@ func intVal(m map[string]any, keys ...string) int {
 	return 0
 }
 
+//go:embed openapi.json
+var openAPISpec []byte
+
 func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
-	candidates := []string{
-		filepath.Join("..", "baileys", "openapi.json"),
-		filepath.Join("whatsapp", "engine", "baileys", "openapi.json"),
-	}
-	for _, p := range candidates {
-		if data, err := os.ReadFile(p); err == nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(data)
-			return
-		}
-	}
-	writeJSON(w, http.StatusNotFound, map[string]any{"error": "openapi.json tidak ditemukan"})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(openAPISpec)
 }
 
 func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
