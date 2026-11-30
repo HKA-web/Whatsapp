@@ -167,8 +167,9 @@ class Outbox(Base, ):
 
         # 3. Bentuk target URL dan Payload REST API (WAHA Style)
         whatsapp_config = getattr(settings, 'WHATSAPP', {})
+        host = whatsapp_config.get('HOST', '127.0.0.1') if isinstance(whatsapp_config, dict) else getattr(settings, 'WHATSAPP_HOST', '127.0.0.1')
         port = whatsapp_config.get('PORT', 3002) if isinstance(whatsapp_config, dict) else getattr(settings, 'WHATSAPP_PORT', 3002)
-        base_url = f"http://127.0.0.1:{port}"
+        base_url = f"http://{host}:{port}"
 
         target_chat = self.outbox_for
         if '@lid' in str(target_chat):

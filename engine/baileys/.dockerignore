@@ -1,0 +1,7 @@
+node_modules/
+dist/
+sessions/
+npm-debug.log*
+yarn-error.log*
+.git/
+*.log

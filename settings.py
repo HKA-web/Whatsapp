@@ -10,6 +10,7 @@ DEFAULTS = dict(
     SECRET_KEY=str(getattr(djangosettings, 'SECRET_KEY', '')),
     SCHEMA=ApplicationConfig.name,
     WEBHOOK_URL=getattr(djangosettings, 'WHATSAPP.WEBHOOK_URL', ''),
+    HOST=getattr(djangosettings, 'WHATSAPP.HOST', '127.0.0.1'),
     PORT = getattr(djangosettings, 'WHATSAPP.PORT', ''),
     SESSION=None,
     CONFIG=None,

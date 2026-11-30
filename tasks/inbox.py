@@ -284,8 +284,9 @@ def _handle_rvo_command(inbox: Inbox):
         target_message = orig_message or quoted_message
 
         whatsapp_config = getattr(djangosettings, 'WHATSAPP', {})
+        host = whatsapp_config.get('HOST', '127.0.0.1') if isinstance(whatsapp_config, dict) else getattr(djangosettings, 'WHATSAPP_HOST', '127.0.0.1')
         port = whatsapp_config.get('PORT', 3002) if isinstance(whatsapp_config, dict) else getattr(djangosettings, 'WHATSAPP_PORT', 3002)
-        download_url = f"http://127.0.0.1:{port}/api/downloadMedia"
+        download_url = f"http://{host}:{port}/api/downloadMedia"
 
         import requests
         req_payload = {

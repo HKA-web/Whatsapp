@@ -1,46 +1,30 @@
-### Setup WhatsApp Engine (`baileys` & `whatsmeow`)
+### Setup & Instalasi 1-Klik (Docker)
 
-#### A. Engine Baileys (Node.js - Default)
-Masuk ke direktori engine Baileys dan install paket dependencies:
+Pastikan **core microservice** (`../docker.sh`) sudah berjalan, dan `DATABASES.WHATSAPP` serta `whatsapp` pada `INSTALLED_MODULE` sudah terkonfigurasi di `../microservice.docker.yaml`.
+
 ```bash
-cd whatsapp/engine/baileys
-npm install
-npm run build
-cd ../../..
+cd whatsapp
+chmod +x docker.sh
+./docker.sh
 ```
 
-#### B. Engine Whatsmeow (Go - Alternatif)
-Pastikan Go portable tersedia di `bin/go/` (atau terpasang di PATH), lalu kompilasi binary:
-```bash
-cd whatsapp/engine/whatsmeow
-../../../bin/go/bin/go.exe build -o whatsmeow.exe ./cmd/server
-cd ../../..
-```
+Script `docker.sh` akan otomatis:
+1. Memvalidasi network `microservice_net` dan image `microservice-core:latest`.
+2. Membuat `whatsapp/.env`, memvalidasi `DATABASES.WHATSAPP`, menjalankan [schema.sql](schema.sql), dan menyinkronkan `WHATSAPP_PG_DSN`.
+3. Build dan menjalankan **3 container**:
+   - `whatsapp-whatsmeow` (Go engine, port `3002`, alias `whatsapp-engine`)
+   - `whatsapp-baileys` (Node.js engine, port host `3004`, alias `whatsapp-baileys`)
+   - `worker-whatsapp` (Huey `--queue whatsapp`)
 
----
-
-## Cara Menjalankan Layanan
-
-Jalankan **layanan berikut pada terminal terpisah**:
-
-### 1. Jalankan Worker Antrean Huey (Inbox & Outbox)
-```bash
-python manage.py runhuey --queue whatsapp
-```
-
-> [!IMPORTANT]
-> **Peran Krusial Worker Huey:**
-> 1. **Antrean & Rate Limiting:** Mengantre pesan masuk (`Inbox`) dan keluar (`Outbox`) agar server tidak overload saat ratusan chat masuk serentak, serta melindungi nomor WhatsApp dari risiko pemblokiran (*banned/spam*) akibat pengiriman pesan terlalu cepat.
-> 2. **Cronjob Otomatis:** Menjalankan pengecekan otomatis setiap 1 menit (`@huey.db_periodic_task`) untuk pesan broadcast terjadwal (`scheduled = True`) dan pengiriman ulang pesan gagal (*retry*).
-
-### 2. Jalankan WhatsApp Engine
-```bash
-# Menjalankan Baileys (Default)
-python manage.py runwhatsapp
-
-# Atau menjalankan Whatsmeow
-python manage.py runwhatsapp --engine=whatsmeow
-```
+### Perintah Pengelolaan
+| Perintah | Fungsi |
+| :--- | :--- |
+| `./docker.sh` | Instalasi 1-klik (awal) atau start container (`up`) |
+| `./docker.sh status` | Cek status container `whatsmeow`, `baileys`, & `worker-whatsapp` |
+| `./docker.sh logs [service]` | Lihat log secara live |
+| `./docker.sh init-db` | Jalankan ulang validasi `DATABASES.WHATSAPP` & `schema.sql` |
+| `./docker.sh up` / `down` / `restart` | Start, stop, atau restart modul whatsapp |
+| `./docker.sh update` | Rebuild engine images & restart service |
 
 ---
 

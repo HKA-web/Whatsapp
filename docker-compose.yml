@@ -1,0 +1,110 @@
+# ==============================================================================
+# WhatsApp Module Docker Compose (Whatsmeow Go + Baileys Node.js + Huey Worker)
+# Joins shared external network: microservice_net (created by core stack)
+# ==============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ----------------------------------------------------------------------------
+  # WhatsApp Engine 1: Whatsmeow (Go - Default Primary Engine on port 3002)
+  # ----------------------------------------------------------------------------
+  whatsapp-whatsmeow:
+    build:
+      context: ./engine/whatsmeow
+      dockerfile: Dockerfile
+    image: microservice-whatsapp-whatsmeow:latest
+    container_name: microservice-whatsapp-whatsmeow
+    restart: unless-stopped
+    environment:
+      WHATSAPP_PORT: 3002
+      WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-ws://microservice-web:8008/ws/whatsapp/webhook/}
+      WHATSAPP_PG_DSN: ${WHATSAPP_PG_DSN}
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${WHATSAPP_PORT:-3002}:3002"
+    volumes:
+      - whatsmeow_sessions:/app/sessions
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      microservice_net:
+        aliases:
+          - whatsapp-engine
+          - whatsapp-whatsmeow
+          - microservice-whatsapp
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # WhatsApp Engine 2: Baileys (Node.js - Secondary Engine on host port 3004)
+  # ----------------------------------------------------------------------------
+  whatsapp-baileys:
+    build:
+      context: ./engine/baileys
+      dockerfile: Dockerfile
+    image: microservice-whatsapp-baileys:latest
+    container_name: microservice-whatsapp-baileys
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-ws://microservice-web:8008/ws/whatsapp/webhook/}
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${BAILEYS_PORT:-3004}:3002"
+    volumes:
+      - baileys_sessions:/app/sessions
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      microservice_net:
+        aliases:
+          - whatsapp-baileys
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # Huey Worker for WhatsApp Queue (Inbox, Outbox & Scheduled/Retry)
+  # ----------------------------------------------------------------------------
+  worker-whatsapp:
+    image: microservice-core:latest
+    container_name: microservice-worker-whatsapp
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ../.env
+    command: ["python", "manage.py", "runhuey", "--queue", "whatsapp"]
+    volumes:
+      - ../microservice.docker.yaml:/app/microservice.yaml:ro
+      - whatsapp_log:/app/data/log
+    depends_on:
+      whatsapp-whatsmeow:
+        condition: service_healthy
+      whatsapp-baileys:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import pathlib; exit(0 if any('runhuey' in (p / 'cmdline').read_text(errors='ignore') for p in pathlib.Path('/proc').iterdir() if p.name.isdigit()) else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - microservice_net
+    logging: *default-logging
+
+volumes:
+  whatsmeow_sessions:
+    name: microservice_whatsmeow_sessions
+  baileys_sessions:
+    name: microservice_baileys_sessions
+  whatsapp_log:
+    name: microservice_whatsapp_log
+
+networks:
+  microservice_net:
+    external: true
+    name: ${DOCKER_NETWORK:-microservice_net}
