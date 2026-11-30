@@ -284,237 +284,237 @@ CREATE INDEX IF NOT EXISTS "command_active_previous_command_id_a76d6402" ON "wha
 CREATE INDEX IF NOT EXISTS "template_session_id_f41b1804" ON "whatsapp"."template" ("session_id");
 ```
 
-## Dummy Data SQL (Data Contoh)
+## Dummy Data via Django REST Framework API
 
-```sql
+Semua data contoh (`Session`, `Template`, `Command`, `Outbox`, dan `Datasource`) dapat dibuat langsung melalui endpoint **Django REST Framework** (tanpa raw SQL query).
 
--- 1. Dummy Session (Sesi WhatsApp Bot)
-INSERT INTO "whatsapp"."session" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "session_id", "session_name", "status", "premised", "server", "data"
-) VALUES (
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'default', 'Bot Utama WhatsApp', 'START', FALSE, '127.0.0.1', '{}'::jsonb
-) ON CONFLICT ("session_id") DO UPDATE 
-SET "session_name" = EXCLUDED."session_name", "status" = EXCLUDED."status";
+* **Base URL:** `http://localhost:8008`
+* **Content-Type:** `application/json`
 
--- 2. Dummy Template (Pesan Template Notifikasi/Balasan)
-INSERT INTO "whatsapp"."template" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "template_id", "template_name", "template", "status", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'TPL_WELCOME', 'Template Sambutan', 
-    'Halo {{nama}}, terima kasih telah menghubungi layanan kami. Ketik *menu* untuk melihat opsi.', 
-    'ACTIVE', 'default'
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'TPL_NOTIFIKASI', 'Template Notifikasi Transaksi', 
-    'Pemberitahuan: Transaksi dengan ID {{transaksi_id}} berhasil diproses.', 
-    'ACTIVE', 'default'
-)
-ON CONFLICT ("template_id") DO NOTHING;
-
--- 3. Dummy Command: Single-Turn (Perintah Langsung Selesai)
--- Perintah Single-Turn memiliki flag "is_finish" = TRUE, artinya bot langsung merespon
--- dan langsung menyelesaikan tugasnya tanpa menunggu percakapan bertingkat / multi-turn.
-
--- 3.1. Single Command: Tipe TXT (Pesan Teks Sederhana)
-INSERT INTO "whatsapp"."command" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "command_id", "command_name", "command", "command_type", "process", 
-    "check_parameter", "check_permission", "is_finish", "status", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_HALO', 'Command Halo', 'halo', 'txt', 
-    ARRAY['Halo! Selamat datang di Layanan Pelanggan. Ada yang bisa kami bantu? Ketik *menu* untuk informasi lebih lanjut.'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'default'
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_BANTUAN', 'Command Bantuan', 'bantuan', 'txt', 
-    ARRAY['Berikut adalah perintah yang dapat Anda gunakan:' || E'\n' || '- *menu* : Melihat daftar layanan interaktif' || E'\n' || '- *halo* : Sapaan bot' || E'\n' || '- *info* : Memeriksa performa server bot' || E'\n' || '- *ping* : Mengecek status bot' || E'\n' || '- *rvo* / *buka* : Membuka media sekali lihat (reply pesan view-once)'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'default'
-)
-ON CONFLICT ("command_id") DO UPDATE 
-SET "command" = EXCLUDED."command", "process" = EXCLUDED."process";
-
--- 3.2. Single Command: Tipe PY (Action Nyata: Buka Pesan Sekali Lihat / Read View Once & Alias Mirror)
--- Menjalankan script Python yang memanggil '_handle_rvo_command(inbox)'.
--- Saat user me-reply foto/video sekali lihat dengan teks 'rvo', 'buka', atau 'lihat',
--- bot mendownload media via Baileys API dan mengirimkannya sebagai media reguler ke Outbox.
-INSERT INTO "whatsapp"."command" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "command_id", "command_name", "command", "command_type", "process", 
-    "check_parameter", "check_permission", "is_finish", "status", "mirror_id", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_RVO', 'Buka Pesan Sekali Lihat (View Once)', 'rvo', 'py', 
-    ARRAY['from whatsapp.tasks.inbox import _handle_rvo_command' || E'\n' || '_handle_rvo_command(inbox)'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', NULL, NULL
-)
-ON CONFLICT ("command_id") DO UPDATE 
-SET "command" = EXCLUDED."command", "process" = EXCLUDED."process", "is_finish" = EXCLUDED."is_finish", "status" = EXCLUDED."status";
-
--- Alias / Mirror untuk Command RVO ('buka' dan 'lihat' menginduk ke 'CMD_RVO')
-INSERT INTO "whatsapp"."command" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "command_id", "command_name", "command", "command_type", "process", 
-    "check_parameter", "check_permission", "is_finish", "status", "mirror_id", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_RVO_BUKA', 'Alias: Buka Pesan', 'buka', 'py', 
-    '{}'::text[], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'CMD_RVO', NULL
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_RVO_LIHAT', 'Alias: Lihat Pesan', 'lihat', 'py', 
-    '{}'::text[], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'CMD_RVO', NULL
-)
-ON CONFLICT ("command_id") DO UPDATE 
-SET "command" = EXCLUDED."command", "mirror_id" = EXCLUDED."mirror_id", "is_finish" = EXCLUDED."is_finish", "status" = EXCLUDED."status";
-
--- 4. Dummy Command: Multi-Turn / Percakapan Berkelanjutan (CommandActive)
--- User mengetik 'menu' -> Bot menyimpan CommandActive -> User membalas angka '1', '2', atau '3'
-INSERT INTO "whatsapp"."command" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "command_id", "command_name", "command", "command_type", "process", 
-    "check_parameter", "check_permission", "is_finish", "status", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_MENU_UTAMA', 'Menu Utama Layanan', 'menu', 'txt', 
-    ARRAY['Silakan pilih menu layanan kami:' || E'\n' || '1. Layanan Informasi Akun' || E'\n' || '2. Cek Status Pesanan' || E'\n' || '3. Hubungi Customer Service' || E'\n\n' || 'Ketik angka *1*, *2*, atau *3* untuk melanjutkan.'], 
-    FALSE, FALSE, FALSE, 'ACTIVE', 'default'
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_MENU_1', 'Menu 1: Informasi Akun', 'menu/1', 'txt', 
-    ARRAY['ðŸ“Œ *Layanan Informasi Akun*' || E'\n' || 'Untuk mengakses akun Anda, silakan kunjungi portal kami di https://example.com/akun'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'default'
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_MENU_2', 'Menu 2: Status Pesanan', 'menu/2', 'txt', 
-    ARRAY['ðŸ“¦ *Status Pesanan*' || E'\n' || 'Pesanan Anda saat ini sedang dikemas oleh tim gudang. Terima kasih atas kesabaran Anda!'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'default'
-),
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_MENU_3', 'Menu 3: Customer Service', 'menu/3', 'txt', 
-    ARRAY['ðŸ‘¨â€ðŸ’¼ *Customer Service*' || E'\n' || 'Mohon tunggu sejenak, petugas kami akan segera membalas pesan Anda.'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', 'default'
-)
-ON CONFLICT ("command_id") DO UPDATE 
-SET "command" = EXCLUDED."command", "process" = EXCLUDED."process", "is_finish" = EXCLUDED."is_finish";
-
--- 5. Dummy Outbox (Contoh Antrean Pesan Keluar)
-INSERT INTO "whatsapp"."outbox" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "outbox_id", "sent_id", "message", "message_type", "outbox_for", "prepare_date", "retry", "scheduled", 
-    "is_interactive", "is_answered", "data", "status", "session_id"
-) VALUES (
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'OUTBOX_DUMMY_001', 'SENT_DUMMY_001', 
-    'Halo! Ini adalah contoh pesan outbox WhatsApp.', 
-    'conversation', '6281234567890', NOW(), 0, FALSE, FALSE, FALSE, 
-    '{}'::jsonb, 'QUEUED', 'default'
-)
-ON CONFLICT ("outbox_id") DO NOTHING;
-
--- 6. Dummy Datasource (Koneksi Database Eksternal Dinamis)
--- Tabel ini berada di schema "core"."datasource" (pada database utama atau database WHATSAPP).
--- Digunakan oleh action command WhatsApp (misal: Approval HRMS) untuk terhubung secara runtime ke database eksternal (PostgreSQL, MySQL, dsb).
-INSERT INTO "core"."datasource" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "description", "datasource_id", "datasource_name", "engine", "database",
-    "user", "password", "host", "port", "url", "status"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'Database HRMS NJRM', 'HRMS.NJRM', 'HRMS.NJRM', 
-    'django.db.backends.postgresql', 'HRMS.NJRM', 'postgres', 
-    '\x1cfe9601f12f195729d819525de3970c290c1e4592cf0488a1d0b4efd38c347a8c3e9da73f53863a'::bytea, 
-    '192.168.6.25', 17296, NULL, 'draft'
-)
-ON CONFLICT ("datasource_id") DO UPDATE 
-SET "datasource_name" = EXCLUDED."datasource_name",
-    "engine" = EXCLUDED."engine",
-    "database" = EXCLUDED."database",
-    "user" = EXCLUDED."user",
-    "password" = EXCLUDED."password",
-    "host" = EXCLUDED."host",
-    "port" = EXCLUDED."port",
-    "url" = EXCLUDED."url";
-
--- 7. Dummy Command: Tipe PY (Koneksi ke Datasource & Kirim Balasan via Outbox)
--- Perintah ini mengeksekusi kode Python secara dinamis saat user mengirim pesan 'testds'.
--- Mengambil konfigurasi database dari Datasource 'HRMS.TRIAL', menjalankan query SELECT 1, lalu mengirim hasil ke WhatsApp user.
-INSERT INTO "whatsapp"."command" (
-    "created", "modified", "is_removed", "read_only", "enable", "properties",
-    "command_id", "command_name", "command", "command_type", "process", 
-    "check_parameter", "check_permission", "is_finish", "status", "session_id"
-) VALUES 
-(
-    NOW(), NOW(), FALSE, FALSE, TRUE, '{}'::jsonb,
-    'CMD_TEST_DS', 'Test Koneksi Datasource HRMS.TRIAL', 'testds', 'py', 
-    ARRAY['import logging
-from core.models import Datasource
-from core.utils import database
-from whatsapp.models import Outbox
-
-logger = logging.getLogger(__name__)
-
-try:
-    ds = Datasource.objects.get(datasource_id=''HRMS.TRIAL'')
-    res = database.fetchone(ds.connection(), ''SELECT 1 as test, current_database() as db, now() as db_time'')
-    reply = (
-        ''âœ… *Koneksi Datasource Berhasil!*\n\n''
-        f''â€¢ ID: *{ds.datasource_id}*\n''
-        f''â€¢ Host: `{ds.host}:{ds.port}`\n''
-        f''â€¢ Database: *{res.db}*\n''
-        f''â€¢ Query Result (SELECT 1): `{res.test}`\n''
-        f''â€¢ DB Timestamp: `{res.db_time}`''
-    )
-except Exception as e:
-    logger.error(f''Error datasource: {e}'', exc_info=True)
-    reply = f''âŒ *Koneksi Datasource Gagal:*\n{e}''
-
-Outbox.objects.using(''WHATSAPP'').create(
-    message=reply,
-    message_type=''conversation'',
-    outbox_for=inbox.inbox_by,
-    session_id=inbox.session_id,
-    properties=dict(command=command_active.command.pk, inbox=inbox.inbox_id),
-    data=dict(reply_to=inbox.inbox_id, quoted=inbox.data),
-)'], 
-    FALSE, FALSE, TRUE, 'ACTIVE', NULL
-)
-ON CONFLICT ("command_id") DO UPDATE 
-SET "command" = EXCLUDED."command", "process" = EXCLUDED."process", "command_type" = EXCLUDED."command_type";
+### 1. Dummy Session (`POST /whatsapp/api/session/`)
+```json
+{
+  "session_id": "default",
+  "session_name": "Bot Utama WhatsApp",
+  "server": "whatsapp-engine",
+  "enable": true,
+  "properties": {},
+  "data": {}
+}
 ```
 
-> [!TIP]
-> **Input Datasource via Django ORM atau REST API:**
-> Selain SQL langsung, pembuatan `Datasource` juga dapat dilakukan melalui Python Django ORM atau REST API (`/core/api/datasource/`). Keuntungannya, password teks biasa (`plain text`) akan dienkripsi secara otomatis menggunakan AES-GCM (`EncryptedCharField`):
-> ```bash
-> python manage.py shell -c "from core.models import Datasource; Datasource.objects.update_or_create(datasource_id='HRMS.TRIAL', defaults=dict(datasource_name='HRMS.TRIAL', engine='django.db.backends.postgresql', database='HRMS.SNI.OKT', user='postgres', password='111111', host='192.168.123.87', port=5432, enable=True))"
-> ```
+### 2. Dummy Template (`POST /whatsapp/api/template/`)
+```json
+{
+  "template_id": "TPL_WELCOME",
+  "template_name": "Template Sambutan",
+  "template": "Halo {{nama}}, terima kasih telah menghubungi layanan kami. Ketik *menu* untuk melihat opsi.",
+  "session_id": "default",
+  "enable": true
+}
+```
 
-> [!TIP]
-> **Pendaftaran Single Command via Django ORM (Python):**
-> Pembuatan atau update perintah WhatsApp juga dapat dijalankan langsung via Django Shell:
-> ```bash
-> python manage.py shell -c "from whatsapp.models import Command; cmd, _ = Command.objects.using('WHATSAPP').update_or_create(command_id='CMD_RVO', defaults=dict(command='rvo', command_name='Buka Pesan Sekali Lihat', command_type=Command.Type.PY, process=['from whatsapp.tasks.inbox import _handle_rvo_command\n_handle_rvo_command(inbox)'], is_finish=True, enable=True, status='published')); Command.objects.using('WHATSAPP').update_or_create(command_id='CMD_RVO_BUKA', defaults=dict(command='buka', command_name='Alias Buka Pesan', command_type=Command.Type.PY, mirror=cmd, is_finish=True, enable=True, status='published'))"
-> ```
+```json
+{
+  "template_id": "TPL_NOTIFIKASI",
+  "template_name": "Template Notifikasi Transaksi",
+  "template": "Pemberitahuan: Transaksi dengan ID {{transaksi_id}} berhasil diproses.",
+  "session_id": "default",
+  "enable": true
+}
+```
 
+### 3. Dummy Command: Single-Turn (`POST /whatsapp/api/command/`)
+
+#### 3.1. Single Command: Tipe `txt`
+```json
+{
+  "command_id": "CMD_HALO",
+  "command_name": "Command Halo",
+  "command": "halo",
+  "command_type": "txt",
+  "process": [
+    "Halo! Selamat datang di Layanan Pelanggan. Ada yang bisa kami bantu? Ketik *menu* untuk informasi lebih lanjut."
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": "default"
+}
+```
+
+```json
+{
+  "command_id": "CMD_BANTUAN",
+  "command_name": "Command Bantuan",
+  "command": "bantuan",
+  "command_type": "txt",
+  "process": [
+    "Berikut adalah perintah yang dapat Anda gunakan:\n- *menu* : Melihat daftar layanan interaktif\n- *halo* : Sapaan bot\n- *info* : Memeriksa performa server bot\n- *ping* : Mengecek status bot\n- *rvo* / *buka* : Membuka media sekali lihat (reply pesan view-once)"
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": "default"
+}
+```
+
+#### 3.2. Single Command: Tipe `py` (Read View Once & Alias `mirror`)
+```json
+{
+  "command_id": "CMD_RVO",
+  "command_name": "Buka Pesan Sekali Lihat (View Once)",
+  "command": "rvo",
+  "command_type": "py",
+  "process": [
+    "from whatsapp.tasks.inbox import _handle_rvo_command\n_handle_rvo_command(inbox)"
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": null
+}
+```
+
+Alias menggunakan field `mirror` yang merujuk ke `command_id` utama (`CMD_RVO`):
+```json
+{
+  "command_id": "CMD_RVO_BUKA",
+  "command_name": "Alias: Buka Pesan",
+  "command": "buka",
+  "command_type": "py",
+  "mirror": "CMD_RVO",
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": null
+}
+```
+
+```json
+{
+  "command_id": "CMD_RVO_LIHAT",
+  "command_name": "Alias: Lihat Pesan",
+  "command": "lihat",
+  "command_type": "py",
+  "mirror": "CMD_RVO",
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": null
+}
+```
+
+### 4. Dummy Command: Multi-Turn (`POST /whatsapp/api/command/`)
+User mengetik `menu` (`is_finish: false`) -> bot menyimpan `CommandActive` -> user membalas `1`, `2`, atau `3`:
+
+```json
+{
+  "command_id": "CMD_MENU_UTAMA",
+  "command_name": "Menu Utama Layanan",
+  "command": "menu",
+  "command_type": "txt",
+  "process": [
+    "Silakan pilih menu layanan kami:\n1. Layanan Informasi Akun\n2. Cek Status Pesanan\n3. Hubungi Customer Service\n\nKetik angka *1*, *2*, atau *3* untuk melanjutkan."
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": false,
+  "session_id": "default"
+}
+```
+
+```json
+{
+  "command_id": "CMD_MENU_1",
+  "command_name": "Menu 1: Informasi Akun",
+  "command": "menu/1",
+  "command_type": "txt",
+  "process": [
+    "📌 *Layanan Informasi Akun*\nUntuk mengakses akun Anda, silakan kunjungi portal kami di https://example.com/akun"
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": "default"
+}
+```
+
+```json
+{
+  "command_id": "CMD_MENU_2",
+  "command_name": "Menu 2: Status Pesanan",
+  "command": "menu/2",
+  "command_type": "txt",
+  "process": [
+    "📦 *Status Pesanan*\nPesanan Anda saat ini sedang dikemas oleh tim gudang. Terima kasih atas kesabaran Anda!"
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": "default"
+}
+```
+
+```json
+{
+  "command_id": "CMD_MENU_3",
+  "command_name": "Menu 3: Customer Service",
+  "command": "menu/3",
+  "command_type": "txt",
+  "process": [
+    "👨‍💼 *Customer Service*\nMohon tunggu sejenak, petugas kami akan segera membalas pesan Anda."
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": "default"
+}
+```
+
+### 5. Dummy Outbox (`POST /whatsapp/api/outbox/`)
+```json
+{
+  "outbox_id": "OUTBOX_DUMMY_001",
+  "session_id": "default",
+  "outbox_for": "6281234567890",
+  "message": "Halo! Ini adalah contoh pesan outbox WhatsApp.",
+  "message_type": "conversation"
+}
+```
+
+### 6. Dummy Datasource (`POST /core/api/datasource/`)
+Password teks biasa (`plain text`) otomatis dienkripsi dengan AES-GCM (`EncryptedCharField`) oleh server:
+```json
+{
+  "datasource_id": "HRMS.TRIAL",
+  "datasource_name": "HRMS.TRIAL",
+  "engine": "django.db.backends.postgresql",
+  "database": "HRMS.SNI.OKT",
+  "user": "postgres",
+  "password": "your_password",
+  "host": "192.168.123.87",
+  "port": 5432,
+  "enable": true
+}
+```
+
+### 7. Dummy Command: Tipe `py` dengan Datasource (`POST /whatsapp/api/command/`)
+```json
+{
+  "command_id": "CMD_TEST_DS",
+  "command_name": "Test Koneksi Datasource HRMS.TRIAL",
+  "command": "testds",
+  "command_type": "py",
+  "process": [
+    "import logging\nfrom core.models import Datasource\nfrom core.utils import database\nfrom whatsapp.models import Outbox\n\nlogger = logging.getLogger(__name__)\n\ntry:\n    ds = Datasource.objects.get(datasource_id='HRMS.TRIAL')\n    res = database.fetchone(ds.connection(), 'SELECT 1 as test, current_database() as db, now() as db_time')\n    reply = (\n        '✅ *Koneksi Datasource Berhasil!*\\n\\n'\n        f'• ID: *{ds.datasource_id}*\\n'\n        f'• Host: `{ds.host}:{ds.port}`\\n'\n        f'• Database: *{res.db}*\\n'\n        f'• Query Result (SELECT 1): `{res.test}`\\n'\n        f'• DB Timestamp: `{res.db_time}`'\n    )\nexcept Exception as e:\n    logger.error(f'Error datasource: {e}', exc_info=True)\n    reply = f'❌ *Koneksi Datasource Gagal:*\\n{e}'\n\nOutbox.objects.using('WHATSAPP').create(\n    message=reply,\n    message_type='conversation',\n    outbox_for=inbox.inbox_by,\n    session_id=inbox.session_id,\n    properties=dict(command=command_active.command.pk, inbox=inbox.inbox_id),\n    data=dict(reply_to=inbox.inbox_id, quoted=inbox.data),\n)"
+  ],
+  "check_parameter": false,
+  "check_permission": false,
+  "is_finish": true,
+  "session_id": null
+}
+```
 ---
 
 ## Panduan Pengujian API WhatsApp (Outbox & Fitur Lengkap)
@@ -524,7 +524,6 @@ Semua pengujian pengiriman pesan keluar dapat dilakukan melalui endpoint Django 
 * **Content-Type:** `application/json`
 
 > [!NOTE]
-> Semua nomor telepon pada contoh di bawah ini telah disamarkan.
 > * Ganti `session_id`: `"6285XXXXXXXXX"` dengan ID sesi bot pengirim Anda.
 > * Ganti `outbox_for`: `"6281XXXXXXXXX@s.whatsapp.net"` dengan nomor WhatsApp penerima (mendukung format `6281XXXXXXXXX@s.whatsapp.net`, nomor biasa `6281XXXXXXXXX`, maupun ID grup `...@g.us`).
 
@@ -678,3 +677,20 @@ Menggunakan template Django yang telah didaftarkan di tabel `whatsapp.template`.
 ### 8. Perintah Interaktif Masuk (Incoming Commands via Chat WA)
 Selain mengirim pesan keluar (Outbox), bot juga dapat merespon perintah interaktif saat dikirim langsung ke nomor bot atau ke dalam grup:
 1. **`ping`**: Menguji apakah bot aktif dan merespon dengan cepat.
+
+
+---
+
+## Troubleshooting WhatsApp Module
+
+1. **Error `pq: password authentication failed for user "postgres" (28P01)`**
+   - Pastikan password pada `WHATSAPP_PG_DSN` di `whatsapp/.env` sama dengan `POSTGRES_PASSWORD` yang aktif di volume `postgres_data`.
+
+2. **Error `KeyError: 'whatsapp'` di `microservice-worker-whatsapp`**
+   - Image `microservice-core:latest` ter-build sebelum folder `whatsapp/` ada/diperbarui.
+   - Rebuild dari folder **root**: `./docker.sh update`, lalu di folder `whatsapp/` jalankan `./docker.sh down && ./docker.sh up`.
+
+3. **Pesan `ping` masuk tapi bot tidak membalas**
+   - **Tes dari nomor sendiri (`IsFromMe`)**: `whatsmeow` mengabaikan pesan dari akun sendiri; lakukan tes dari nomor WhatsApp lain.
+   - **Sesi belum terdaftar di `whatsapp.session`**: Jika pairing dilakukan langsung di `whatsmeow`, daftarkan `session_id` tersebut ke `whatsapp.session` (via `POST /whatsapp/api/session/` atau SQL) agar insert ke `whatsapp.inbox` / `whatsapp.outbox` tidak gagal Foreign Key.
+   - **Outbox error `127.0.0.1:3002 Connection refused`**: Pastikan `whatsapp/models/outbox.py` membaca `settings.HOST` (`whatsapp-engine`), lalu rebuild `microservice-core:latest` dari root (`./docker.sh update`) dan recreate `worker-whatsapp`.
